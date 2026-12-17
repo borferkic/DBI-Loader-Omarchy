@@ -18,7 +18,7 @@
 
 **A desktop app for Omarchy that sends games from your PC to a Nintendo Switch running DBI over USB, and shows what is already installed on the console.**
 
-Latest release: `1.2.0`.
+Latest release: `1.2.1`.
 
 <div align="center">
   <img width="520" alt="Main window with games grouped by title, install status marks and the Switch connection card" src="docs/images/main-window-en.png" />
@@ -50,7 +50,7 @@ Latest release: `1.2.0`.
   - Progress bar with the game name, type and percentage, and a cancel button.
 - **Batch Tools** (`☰` → `Batch Tools`)
   - Backs up every game installed on the Switch (base, updates and DLC) to a folder you choose, one folder per game.
-  - Shows the size and free space before starting and skips files already copied, so running it again only copies what is new.
+  - Shows the size and free space before starting and skips games you already have in that folder (same Title ID and version, whatever the file is called), so running it again only copies what is new.
 - **Update check (read only)**
   - Once a day the app downloads the public version list from [blawar/titledb](https://github.com/blawar/titledb) and marks with 🌐 the games that have a newer update than the installed one and the one in your folder, with its release date.
   - It only reports versions; it does not download any update.
@@ -177,7 +177,7 @@ If DBI Loader Omarchy is useful to you, you can support it on [PayPal](https://p
 
 **Una app de escritorio para Omarchy que envía juegos desde tu PC a un Nintendo Switch con DBI por USB y muestra lo que ya está instalado en la consola.**
 
-Última versión: `1.2.0`.
+Última versión: `1.2.1`.
 
 <div align="center">
   <img width="520" alt="Ventana principal con los juegos agrupados por título, marcas de instalación y la tarjeta de conexión del Switch" src="docs/images/main-window-es.png" />
@@ -207,7 +207,7 @@ If DBI Loader Omarchy is useful to you, you can support it on [PayPal](https://p
   - Barra de progreso con el nombre del juego, el tipo y el porcentaje, y botón para cancelar.
 - **Batch Tools** (`☰` → `Batch Tools`)
   - Respalda todos los juegos instalados en la Switch (base, updates y DLC) en la carpeta que elijas, una carpeta por juego.
-  - Antes de empezar muestra el tamaño y el espacio libre, y salta lo que ya está copiado, así que al repetirlo solo copia lo nuevo.
+  - Antes de empezar muestra el tamaño y el espacio libre, y salta los juegos que ya tienes en esa carpeta (mismo Title ID y versión, se llame como se llame el archivo), así que al repetirlo solo copia lo nuevo.
 - **Revisión de updates (solo lectura)**
   - Una vez al día la app descarga la lista pública de versiones de [blawar/titledb](https://github.com/blawar/titledb) y marca con 🌐 los juegos que tienen un update más nuevo que el instalado y que el de tu carpeta, con su fecha de salida.
   - Solo informa las versiones; no descarga ningún update.

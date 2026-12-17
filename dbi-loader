@@ -4,9 +4,9 @@
 # script dbibackend que viene con DBI.
 # Copyright (c) 2026 Boris SdK · Licencia MIT · https://github.com/borferkic/DBI-Loader-Omarchy
 
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 REPO = "https://github.com/borferkic/DBI-Loader-Omarchy"
-RELEASE_NOTES = '<ul><li>Pestañas «Mi PC» y «Switch», cada una con sus filtros; ⟳ vuelve a leer la consola.</li><li>Batch Tools: respaldo de todos los juegos de la Switch a la PC.</li><li>Estado en dos líneas (versión arriba, estado abajo); el ✓ verde ya indica «al día».</li><li>Confirmación antes de quitar un juego de la lista.</li><li>Los nombres largos ya no ensanchan la ventana.</li></ul>'
+RELEASE_NOTES = '<ul><li>El respaldo y extraer ya no copian juegos que tienes con otro nombre: comparan Title ID y versión.</li><li>Pestañas «Mi PC» y «Switch», cada una con sus filtros; ⟳ vuelve a leer la consola.</li><li>Batch Tools: respaldo de todos los juegos de la Switch a la PC.</li><li>Estado en dos líneas (versión arriba, estado abajo); el ✓ verde ya indica «al día».</li><li>Confirmación antes de quitar un juego de la lista.</li><li>Los nombres largos ya no ensanchan la ventana.</li></ul>'
 
 import json
 import re
@@ -253,7 +253,7 @@ EN = {
     "Acerca de DBI Loader": "About DBI Loader",
     "Instala juegos en un Nintendo Switch con DBI por USB, muestra lo que ya está en la consola y avisa cuando hay updates nuevos.":
         "Installs games on a Nintendo Switch with DBI over USB, shows what is already on the console and tells you when new updates are out.",
-    RELEASE_NOTES: '<ul><li>“My PC” and “Switch” tabs, each with its own filters; ⟳ reads the console again.</li><li>Batch Tools: back up every Switch game to the PC.</li><li>Two-line status (version on top, state below); the green ✓ already means up to date.</li><li>Confirmation before removing a game from the list.</li><li>Long names no longer widen the window.</li></ul>',
+    RELEASE_NOTES: '<ul><li>Backup and extract no longer copy games you have under another name: they compare Title ID and version.</li><li>“My PC” and “Switch” tabs, each with its own filters; ⟳ reads the console again.</li><li>Batch Tools: back up every Switch game to the PC.</li><li>Two-line status (version on top, state below); the green ✓ already means up to date.</li><li>Confirmation before removing a game from the list.</li><li>Long names no longer widen the window.</li></ul>',
     "¿Quitar «{name}» de la lista?": "Remove “{name}” from the list?",
     "Solo se quita de DBI Loader; el archivo sigue en tu disco y en la consola.":
         "It is only removed from DBI Loader; the file stays on your disk and on the console.",
@@ -1329,16 +1329,26 @@ class Window(Adw.ApplicationWindow):
             return
         self.extract_to(src, base / folder)
 
+    def titles_have(self, folder):
+        """(Title ID, versión) de los juegos que ya tienes: los de la lista y los de folder (con subcarpetas),
+        sin importar cómo se llamen los archivos."""
+        with self.lock:
+            paths = list(self.files.values())
+        paths += [f for f in folder.rglob("*") if f.suffix.lower() in EXTS] if folder.is_dir() else []
+        return {parse_name(f.name)[:2] for f in paths if parse_name(f.name)[0] is not None}
+
     @staticmethod
-    def game_jobs(src_dir, dst_dir):
-        """Archivos (Base, Update, DLC) de una carpeta de «Installed games» que faltan en dst_dir: [(src, dst, tamaño)]."""
+    def game_jobs(src_dir, dst_dir, have):
+        """Archivos (Base, Update, DLC) de una carpeta de «Installed games» que no tienes: [(src, dst, tamaño)].
+        have: (Title ID, versión) que ya están en la PC."""
         jobs = []
         for i in src_dir.enumerate_children("standard::name,standard::type,standard::size", 0, None):
             n = i.get_name()
             if i.get_file_type() != Gio.FileType.REGULAR or not n.lower().endswith(tuple(EXTS)):
                 continue
             dst = dst_dir / n
-            if dst.exists() and dst.stat().st_size == i.get_size():
+            tid, ver, _ = parse_name(n)
+            if (tid, ver) in have or dst.exists() and dst.stat().st_size == i.get_size():
                 continue
             jobs.append((src_dir.get_child(n), Gio.File.new_for_path(str(dst)), i.get_size()))
         return jobs
@@ -1346,7 +1356,8 @@ class Window(Adw.ApplicationWindow):
     def extract_to(self, src_dir, dst_dir):
         """Copia un juego de la consola a dst_dir; salta lo que ya está."""
         try:
-            jobs = [(src, dst) for src, dst, _size in self.game_jobs(src_dir, dst_dir)]
+            have = self.titles_have(dst_dir.parent)
+            jobs = [(src, dst) for src, dst, _size in self.game_jobs(src_dir, dst_dir, have)]
         except GLib.Error as e:
             self.toast(t("Error al copiar: {err}", err=e.message), 6)
             return
@@ -1420,10 +1431,11 @@ class Window(Adw.ApplicationWindow):
 
     def _backup_scan(self, src, dest):
         jobs, games = [], 0
+        have = self.titles_have(dest)
         try:
             for d in src.enumerate_children("standard::name,standard::type", 0, None):
                 if d.get_file_type() == Gio.FileType.DIRECTORY:
-                    found = self.game_jobs(src.get_child(d.get_name()), dest / d.get_name())
+                    found = self.game_jobs(src.get_child(d.get_name()), dest / d.get_name(), have)
                     jobs += found
                     games += bool(found)
         except GLib.Error as e:
