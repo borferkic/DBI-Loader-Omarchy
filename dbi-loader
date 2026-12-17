@@ -4,7 +4,8 @@
 # script dbibackend que viene con DBI.
 # Copyright (c) 2026 Boris SdK · Licencia MIT · https://github.com/borferkic/DBI-Loader-Omarchy
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
+REPO = "https://github.com/borferkic/DBI-Loader-Omarchy"
 
 import json
 import re
@@ -119,6 +120,13 @@ def omarchy_css():
     dialog-host > dialog.alert sheet, dialog.alert .dialog-contents, dialog.alert sheet {{ background: {bg}; color: {fg};
         border: 2px solid {acc}; border-radius: 0; box-shadow: none; }}
     dialog.alert .heading {{ color: {acc}; }}
+    dialog.about sheet, dialog.about floating-sheet > sheet {{ background: {bg}; color: {fg}; border: 2px solid {acc};
+        box-shadow: none; }}
+    dialog.about .main-page .title-1 {{ color: {acc}; }}
+    dialog.about .app-version {{ color: {acc}; border-color: {acc}; background: transparent; }}
+    dialog.about preferencespage, dialog.about scrolledwindow, dialog.about viewport,
+    dialog.about navigation-view, dialog.about navigation-view > * {{ background: {bg}; }}
+    dialog.about headerbar {{ background: {bg}; border: none; }}
     dialog.alert .body {{ color: {c["dark_foreground"]}; }}
     dialog.alert .response-area button {{ border-radius: 0; }}
     button.suggested-action {{ background: {acc}; color: {c["darker_background"]}; border-color: {acc};
@@ -140,6 +148,10 @@ def omarchy_css():
     progressbar text {{ color: {fg}; }}
     toast {{ background: {bg}; color: {fg}; border: 2px solid {acc}; border-radius: 0; }}
     tooltip, tooltip.background {{ background: {bg}; color: {fg}; border: 1px solid {fg}; }}
+    scrollbar.vertical {{ background: {c["darker_background"]}; border-left: 1px solid {rgba(fg, 0.15)}; }}
+    scrollbar.vertical slider {{ min-width: 16px; min-height: 48px; background: {rgba(fg, 0.35)}; border: none; }}
+    scrollbar.vertical slider:hover, scrollbar.vertical slider:active {{ background: {acc}; }}
+    button.flat.transfer:hover {{ color: {acc}; border-color: {acc}; }}
     """
 
 
@@ -205,6 +217,31 @@ EN = {
     "Solo cambia el nombre en DBI Loader; los archivos no se tocan.\nAutomático: {name}":
         "Only changes the name in DBI Loader; files are not touched.\nAutomatic: {name}",
     "Cancelar": "Cancel", "Usar automático": "Use automatic", "Guardar": "Save",
+    # enviar y extraer
+    "Enviar al Switch (instala en la SD)": "Send to the Switch (installs to the SD card)",
+    "Extraer de la consola a la PC": "Extract from the console to the PC",
+    "Ya está todo instalado; para reinstalar, usa el botón de cada archivo":
+        "Everything is installed; to reinstall, use the button on each file",
+    "Pon DBI en modo MTP («Run MTP responder») para enviar o extraer":
+        "Put DBI in MTP mode (“Run MTP responder”) to send or extract",
+    "No se encuentra el juego en la consola": "The game was not found on the console",
+    "Extraer en…": "Extract to…", "Ya está en tu PC: {path}": "Already on your PC: {path}",
+    "Espera a que termine la copia en curso": "Wait for the current copy to finish",
+    "Enviando": "Sending", "Extrayendo": "Extracting", "Cancelar copia": "Cancel copy",
+    "Error al copiar: {err}": "Copy failed: {err}",
+    "Copia cancelada ({done} de {total})": "Copy cancelled ({done} of {total})",
+    "Enviado al Switch: {n} archivo(s). DBI los instala en la SD": "Sent to the Switch: {n} file(s). DBI installs them to the SD card",
+    "Extraído: {n} archivo(s)": "Extracted: {n} file(s)",
+    # acerca de
+    "Acerca de DBI Loader": "About DBI Loader",
+    "Instala juegos en un Nintendo Switch con DBI por USB, muestra lo que ya está en la consola y avisa cuando hay updates nuevos.":
+        "Installs games on a Nintendo Switch with DBI over USB, shows what is already on the console and tells you when new updates are out.",
+    "<ul><li>Botones para enviar juegos al Switch y extraerlos a la PC (DBI en modo MTP).</li><li>Barra de progreso con botón para cancelar.</li><li>Barra de desplazamiento más gruesa.</li><li>Página «Acerca de».</li></ul>":
+        "<ul><li>Buttons to send games to the Switch and extract them to the PC (DBI in MTP mode).</li><li>Progress bar with a cancel button.</li><li>Thicker scrollbar.</li><li>About page.</li></ul>",
+    "Apoyar en PayPal": "Support on PayPal", "Apoyar en Patreon": "Support on Patreon",
+    "Gracias a": "Thanks to", "Aviso": "Notice",
+    "DBI Loader Omarchy no está afiliado a Nintendo ni a los desarrolladores de DBI. Nintendo Switch es una marca de Nintendo.":
+        "DBI Loader Omarchy is not affiliated with Nintendo or with the DBI developers. Nintendo Switch is a trademark of Nintendo.",
 }
 
 
@@ -213,6 +250,17 @@ def t(text, **kw):
     if LANG == "en":
         text = EN.get(text, text)
     return text.format(**kw) if kw else text
+
+
+def apply_toolkit_lang(lang):
+    """Que los textos propios de GTK/libadwaita (p. ej. en «Acerca de») usen el idioma de la app."""
+    import locale
+    import os
+    os.environ["LANGUAGE"] = lang
+    try:
+        locale.setlocale(locale.LC_ALL, "")  # gettext vuelve a leer LANGUAGE
+    except locale.Error:
+        pass
 
 
 def system_lang():
@@ -516,11 +564,15 @@ class Window(Adw.ApplicationWindow):
         lang_menu.append("English", "app.lang::en")
         lang_menu.append("Español", "app.lang::es")
         menu.append_section(t("Idioma"), lang_menu)
+        about_menu = Gio.Menu()
+        about_menu.append(t("Acerca de DBI Loader"), "win.about")
+        menu.append_section(None, about_menu)
         header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu, primary=True,
                                        tooltip_text=t("Opciones")))
         for name, cb in (("set-start-dir", self.pick_start_dir),
                          ("clear-start-dir", self.clear_start_dir),
-                         ("reload-start-dir", self.load_start_dir)):
+                         ("reload-start-dir", self.load_start_dir),
+                         ("about", self.show_about)):
             action = Gio.SimpleAction.new(name, None)
             action.connect("activate", lambda *_a, f=cb: f())
             self.add_action(action)
@@ -539,15 +591,17 @@ class Window(Adw.ApplicationWindow):
                           margin_start=12, margin_end=12)
         self.stack = Gtk.Stack(vexpand=True)
         self.stack.add_named(self.empty, "empty")
-        self.stack.add_named(Gtk.ScrolledWindow(child=clamp), "list")
+        self.stack.add_named(Gtk.ScrolledWindow(child=clamp, overlay_scrolling=False), "list")
 
         # Barra de filtro: Todos / Faltan / Instalados + búsqueda.
         self.expanded = {}  # clave de juego -> desplegado (lo que el usuario eligió)
         self.filter = self.cfg.get("filter", "all")
         self.filter_btns = {}
-        filterbar = Gtk.Box(spacing=6, margin_top=8, margin_start=12, margin_end=12, css_classes=["filterbar"])
-        chips = Gtk.Box(spacing=6)  # botones en una franja deslizable: la ventana nunca se ensancha
+        filterbar = Gtk.Box(spacing=6, margin_top=8, margin_bottom=4, margin_start=12, margin_end=12,
+                            css_classes=["filterbar"])
+        chips = Gtk.Box(spacing=6, margin_top=2, margin_bottom=2)  # franja deslizable: la ventana nunca se ensancha
         chips_scroll = Gtk.ScrolledWindow(child=chips, hexpand=True, vscrollbar_policy=Gtk.PolicyType.NEVER,
+                                          hscrollbar_policy=Gtk.PolicyType.EXTERNAL,  # sin barra encima de los botones
                                           propagate_natural_height=True)
         filterbar.append(chips_scroll)
         first = None
@@ -598,7 +652,15 @@ class Window(Adw.ApplicationWindow):
             self.storage_rows[key] = (row, bar, text)
         self.storage_tick = 0
         info.append(self.storage_box)
-        info.append(self.progress)
+        self.progress.set_hexpand(True)
+        self.copy_cancel = Gtk.Button(icon_name="process-stop-symbolic", css_classes=["flat"], visible=False,
+                                      valign=Gtk.Align.CENTER, tooltip_text=t("Cancelar copia"))
+        self.copy_cancel.connect("clicked", lambda *_: self.copying and self.copying.cancel())
+        self.copying = None  # Gio.Cancellable mientras hay una copia por MTP
+        prog_row = Gtk.Box(spacing=8)
+        prog_row.append(self.progress)
+        prog_row.append(self.copy_cancel)
+        info.append(prog_row)
         info.append(self.status)
         bottom = Gtk.Box(spacing=14, css_classes=["device-card"], margin_top=6,
                          margin_bottom=12, margin_start=12, margin_end=12)
@@ -955,13 +1017,19 @@ class Window(Adw.ApplicationWindow):
                          tooltip_text=t("Renombrar"))
         ren.connect("clicked", lambda _b: self.rename_dialog(key, g))
         row.add_suffix(ren)
+        statuses = file_statuses(files, inst)
+        pending = [f[1] for f, fst in zip(files, statuses) if fst != "ok"]
+        row.add_suffix(self.transfer_button("send", lambda: self.send_files(pending)))
+        gk = base_key if base_key is not None else next((game_key(f[2]) for f in files if f[2] is not None), None)
+        if gk is not None and f"{gk:016X}" in self.cfg.get("installed", {}).get("names", {}):
+            row.add_suffix(self.transfer_button("extract", lambda: self.extract_game(gk)))
         row.add_suffix(Gtk.Label(label=self.group_summary(files, st, inst, online), css_classes=[f"st-{st}", "status-text"]))
         if online:
             ver, date = online
             row.add_suffix(Gtk.Label(label=f"🌐 [v{ver}] {fmt_date(date)} ·", css_classes=["st-online", "status-text"],
                                      tooltip_text=t("titledb tiene esta versión publicada; no está instalada ni en tu carpeta")))
 
-        for (name, path, tid, ver, disp, kind), fst in zip(files, file_statuses(files, inst)):
+        for (name, path, tid, ver, disp, kind), fst in zip(files, statuses):
             label = {"base": "Base", "update": f"Update {ver_label(disp, ver)}",
                      "dlc": f"DLC [{tid:016X}]" if tid else "DLC", "file": t("Archivo")}[kind]
             if kind != "update":
@@ -977,6 +1045,7 @@ class Window(Adw.ApplicationWindow):
             b = Gtk.Button(icon_name="list-remove-symbolic", valign=Gtk.Align.CENTER, css_classes=["flat"],
                            tooltip_text=t("Quitar"))
             b.connect("clicked", lambda _b, n=name: self.remove(n))
+            sub.add_suffix(self.transfer_button("send", lambda p=path: self.send_files([p])))
             sub.add_suffix(b)
             row.add_row(sub)
         return row
@@ -993,6 +1062,7 @@ class Window(Adw.ApplicationWindow):
                          tooltip_text=t("Renombrar"))
         ren.connect("clicked", lambda _b: self.rename_dialog(key, c))
         row.add_suffix(ren)
+        row.add_suffix(self.transfer_button("extract", lambda gk=int(key[3:], 16): self.extract_game(gk)))
         newest = max((v for _t, v in upd), default=None)
         row.add_suffix(Gtk.Label(label=t("[v{v}] instalado", v=newest) if newest is not None else t("Instalado"),
                                  css_classes=["st-ok", "status-text"]))
@@ -1058,6 +1128,164 @@ class Window(Adw.ApplicationWindow):
             have = next((f for f in files if f[2] == newest[2] and f[3] == inst[newest[2]]), None)
             return t("{have} → hay {new}", have=name(have) if have else "[v%d]" % inst[newest[2]], new=name(newest))
         return t("Falta update o DLC")
+
+    # --- acerca de ---
+    def show_about(self):
+        about = Adw.AboutDialog(
+            application_name="DBI Loader Omarchy", application_icon="dbi-loader", version=VERSION,
+            developer_name="Boris SdK", developers=["Boris SdK https://github.com/borferkic"],
+            copyright="© 2026 Boris SdK", license_type=Gtk.License.MIT_X11,
+            website=REPO, issue_url=REPO + "/issues",
+            comments=t("Instala juegos en un Nintendo Switch con DBI por USB, muestra lo que ya está "
+                       "en la consola y avisa cuando hay updates nuevos."),
+            release_notes_version=VERSION,
+            release_notes=t("<ul><li>Botones para enviar juegos al Switch y extraerlos a la PC (DBI en modo MTP).</li>"
+                            "<li>Barra de progreso con botón para cancelar.</li>"
+                            "<li>Barra de desplazamiento más gruesa.</li>"
+                            "<li>Página «Acerca de».</li></ul>"))
+        about.add_link(t("Apoyar en PayPal"), "https://paypal.me/borissdk")
+        about.add_link(t("Apoyar en Patreon"), "https://patreon.com/borissdk")
+        about.add_acknowledgement_section(t("Gracias a"), [
+            "DBI https://github.com/rashevskyv/dbi",
+            "titledb (blawar) https://github.com/blawar/titledb"])
+        about.add_legal_section(t("Aviso"), None, Gtk.License.CUSTOM,
+                                t("DBI Loader Omarchy no está afiliado a Nintendo ni a los desarrolladores de DBI. "
+                                  "Nintendo Switch es una marca de Nintendo."))
+        about.present(self)
+
+    # --- enviar y extraer (DBI en modo MTP) ---
+    def transfer_button(self, kind, action):
+        icon, tip = {"send": ("dbi-loader-send-symbolic", "Enviar al Switch (instala en la SD)"),
+                     "extract": ("dbi-loader-extract-symbolic", "Extraer de la consola a la PC")}[kind]
+        b = Gtk.Button(icon_name=icon, valign=Gtk.Align.CENTER, css_classes=["flat", "transfer"], tooltip_text=t(tip))
+        b.connect("clicked", lambda _b: action())
+        return b
+
+    def mtp_folder(self, suffix):
+        """Carpeta de DBI (modo MTP) cuyo nombre termina en suffix, o None si el Switch no está en MTP."""
+        found = find_switch()
+        if not found or found[0] != "mtp":
+            return None
+        root = next((m.get_root() for m in Gio.VolumeMonitor.get().get_mounts()
+                     if m.get_root().get_uri().startswith("mtp://") and found[2] in m.get_root().get_uri()), None)
+        try:
+            names = [i.get_name() for i in root.enumerate_children("standard::name", 0, None)] if root else []
+        except GLib.Error:
+            names = []
+        name = next((n for n in names if n.endswith(suffix)), None)
+        return root.get_child(name) if name else None
+
+    def toast(self, text, timeout=4):
+        self.toasts.add_toast(Adw.Toast(title=text, timeout=timeout))
+
+    def send_files(self, paths):
+        if not paths:
+            self.toast(t("Ya está todo instalado; para reinstalar, usa el botón de cada archivo"))
+            return
+        dest = self.mtp_folder("SD Card install")
+        if dest is None:
+            self.toast(t("Pon DBI en modo MTP («Run MTP responder») para enviar o extraer"), 6)
+            return
+        self.start_copy([(Gio.File.new_for_path(str(p)), dest.get_child(p.name)) for p in paths], "send")
+
+    def extract_game(self, gk):
+        folder = self.cfg.get("installed", {}).get("names", {}).get(f"{gk:016X}")
+        src = self.mtp_folder("Installed games")
+        if src is None:
+            self.toast(t("Pon DBI en modo MTP («Run MTP responder») para enviar o extraer"), 6)
+            return
+        if not folder:
+            self.toast(t("No se encuentra el juego en la consola"))
+            return
+        base = self.start_dir()
+        if base is not None:
+            self.extract_to(src.get_child(folder), base / folder)
+            return
+        dlg = self.dialog(t("Extraer en…"))
+        dlg.select_folder(self, None, lambda d, res: self._extract_pick(d, res, src.get_child(folder), folder))
+
+    def _extract_pick(self, dlg, res, src, folder):
+        try:
+            base = Path(dlg.select_folder_finish(res).get_path())
+        except GLib.Error:
+            return
+        self.extract_to(src, base / folder)
+
+    def extract_to(self, src_dir, dst_dir):
+        """Copia los juegos (Base, Update, DLC) de una carpeta de «Installed games»; salta los que ya están."""
+        jobs = []
+        try:
+            for i in src_dir.enumerate_children("standard::name,standard::type,standard::size", 0, None):
+                n = i.get_name()
+                if i.get_file_type() != Gio.FileType.REGULAR or not n.lower().endswith(tuple(EXTS)):
+                    continue
+                dst = dst_dir / n
+                if dst.exists() and dst.stat().st_size == i.get_size():
+                    continue
+                jobs.append((src_dir.get_child(n), Gio.File.new_for_path(str(dst))))
+        except GLib.Error as e:
+            self.toast(t("Error al copiar: {err}", err=e.message), 6)
+            return
+        if not jobs:
+            self.toast(t("Ya está en tu PC: {path}", path=str(dst_dir)))
+            return
+        dst_dir.mkdir(parents=True, exist_ok=True)
+        self.start_copy(jobs, "extract", lambda: self.add_paths([str(dst_dir)], quiet=True))
+
+    def start_copy(self, jobs, kind, after=None):
+        if self.copying:
+            self.toast(t("Espera a que termine la copia en curso"))
+            return
+        self.copying = Gio.Cancellable()
+        self.copy_cancel.set_visible(True)
+        threading.Thread(target=self._copy_worker, args=(jobs, kind, after, self.copying), daemon=True).start()
+
+    def _copy_worker(self, jobs, kind, after, cancel):
+        verb = t("Enviando") if kind == "send" else t("Extrayendo")
+        done, err = 0, None
+        for i, (src, dst) in enumerate(jobs, 1):
+            label = f"{verb} {i}/{len(jobs)} · {src.get_basename()}"
+            last = [-1]
+
+            def prog(cur, total, *_):
+                pct = int(cur * 100 / total) if total else 0
+                if pct != last[0]:  # avisar a la interfaz solo cuando cambia el porcentaje
+                    last[0] = pct
+                    GLib.idle_add(self._copy_progress, label, pct / 100)
+            GLib.idle_add(self._copy_progress, label, 0)
+            try:
+                src.copy(dst, Gio.FileCopyFlags.NONE, cancel, prog)
+                done += 1
+            except GLib.Error as e:
+                if kind == "extract" and dst.query_exists(None):
+                    dst.delete(None)  # no dejar un archivo a medias en la PC
+                err = None if cancel.is_cancelled() else e.message
+                break
+        GLib.idle_add(self._copy_done, kind, done, len(jobs), err, after)
+
+    def _copy_progress(self, label, frac):
+        self.progress.set_visible(True)
+        self.progress.set_fraction(frac)
+        self.progress.set_text(f"{label} · {frac * 100:.0f}%")
+        return False
+
+    def _copy_done(self, kind, done, total, err, after):
+        self.copying = None
+        self.copy_cancel.set_visible(False)
+        self.progress.set_visible(False)
+        if err:
+            text = t("Error al copiar: {err}", err=err)
+        elif done < total:
+            text = t("Copia cancelada ({done} de {total})", done=done, total=total)
+        elif kind == "send":
+            text = t("Enviado al Switch: {n} archivo(s). DBI los instala en la SD", n=done)
+        else:
+            text = t("Extraído: {n} archivo(s)", n=done)
+        self.status.set_label(text)
+        self.toast(text, 6)
+        if after and done:
+            after()
+        return False
 
     # --- selectores y arrastrar ---
     def pick_files(self, *_):
@@ -1125,6 +1353,8 @@ class Window(Adw.ApplicationWindow):
     def on_close(self, *_):
         if self.backend:
             self.backend.stop.set()
+        if self.copying:
+            self.copying.cancel()
         return False
 
 
@@ -1137,6 +1367,7 @@ class App(Adw.Application):
         Gtk.Window.set_default_icon_name("dbi-loader")
         global LANG
         LANG = load_config().get("lang") or system_lang()
+        apply_toolkit_lang(LANG)
         action = Gio.SimpleAction.new_stateful("lang", GLib.VariantType.new("s"), GLib.Variant("s", LANG))
         action.connect("change-state", self.on_lang)
         self.add_action(action)
@@ -1160,6 +1391,7 @@ class App(Adw.Application):
             return
         action.set_state(value)
         LANG = value.get_string()
+        apply_toolkit_lang(LANG)
         old = self.props.active_window
         if old:  # guardar el idioma y reconstruir la ventana con la misma lista
             old.cfg["lang"] = LANG

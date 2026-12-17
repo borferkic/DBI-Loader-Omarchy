@@ -18,7 +18,7 @@
 
 **A desktop app for Omarchy that sends games from your PC to a Nintendo Switch running DBI over USB, and shows what is already installed on the console.**
 
-Latest release: `1.0.0`.
+Latest release: `1.1.0`.
 
 <div align="center">
   <img width="520" alt="Main window with games grouped by title, install status marks and the Switch connection card" src="docs/images/main-window-en.png" />
@@ -42,6 +42,10 @@ Latest release: `1.0.0`.
   - With DBI in MTP mode, the app reads `Installed games` and stores the list, so the marks stay visible in DBIbackend mode.
   - Marks per game: ✓ up to date, ↑ newer update or missing DLC, ○ not installed.
   - Filters: `All`, `Missing`, `Updates`, `Online`, `Installed` and `Switch` (games installed on the console that are not in your folder), plus search.
+- **Send and extract (DBI in MTP mode)**
+  - ⇧ sends a game (only the files that are not installed) or a single file to `SD Card install`, and DBI installs it.
+  - ⇩ copies an installed game (base, update and DLC) from the console to your start folder, and adds it to the list.
+  - Progress bar with a cancel button.
 - **Update check (read only)**
   - Once a day the app downloads the public version list from [blawar/titledb](https://github.com/blawar/titledb) and marks with 🌐 the games that have a newer update than the installed one and the one in your folder, with its release date.
   - It only reports versions; it does not download any update.
@@ -119,7 +123,7 @@ In DBIbackend mode, DBI asks the PC for the file list and then for byte ranges o
 
 ## Privacy and safety
 
-- **Read-only on the console:** the app only sends the files you choose and reads the installed list. It never deletes or changes anything on the Switch.
+- **Nothing is deleted on the console:** the app only sends the files you choose, reads the installed list and copies games when you press extract. It never deletes or changes anything on the Switch.
 - **No telemetry:** the only network connection downloads `versions.json` from titledb once a day.
 - **Local data only:** settings, start folder, custom names and the installed list are in `~/.config/dbi-loader/config.json`; the version list is in `~/.cache/dbi-loader/`.
 
@@ -168,7 +172,7 @@ If DBI Loader Omarchy is useful to you, you can support it on [PayPal](https://p
 
 **Una app de escritorio para Omarchy que envía juegos desde tu PC a un Nintendo Switch con DBI por USB y muestra lo que ya está instalado en la consola.**
 
-Última versión: `1.0.0`.
+Última versión: `1.1.0`.
 
 <div align="center">
   <img width="520" alt="Ventana principal con los juegos agrupados por título, marcas de instalación y la tarjeta de conexión del Switch" src="docs/images/main-window-es.png" />
@@ -190,6 +194,10 @@ If DBI Loader Omarchy is useful to you, you can support it on [PayPal](https://p
   - Con DBI en modo MTP, la app lee `Installed games` y guarda la lista, así que las marcas se siguen viendo en modo DBIbackend.
   - Marcas por juego: ✓ al día, ↑ update más nuevo o DLC que falta, ○ no instalado.
   - Filtros: `Todos`, `Faltan`, `Updates`, `En línea`, `Instalados` y `Switch` (juegos instalados en la consola que no están en tu carpeta), más búsqueda.
+- **Enviar y extraer (DBI en modo MTP)**
+  - ⇧ envía un juego (solo los archivos que no están instalados) o un archivo suelto a `SD Card install`, y DBI lo instala.
+  - ⇩ copia un juego instalado (base, update y DLC) de la consola a tu carpeta de inicio y lo agrega a la lista.
+  - Barra de progreso con botón para cancelar.
 - **Revisión de updates (solo lectura)**
   - Una vez al día la app descarga la lista pública de versiones de [blawar/titledb](https://github.com/blawar/titledb) y marca con 🌐 los juegos que tienen un update más nuevo que el instalado y que el de tu carpeta, con su fecha de salida.
   - Solo informa las versiones; no descarga ningún update.
@@ -244,7 +252,7 @@ If DBI Loader Omarchy is useful to you, you can support it on [PayPal](https://p
 
 ### Privacidad y seguridad
 
-- **Solo lectura en la consola:** la app solo envía los archivos que eliges y lee la lista de instalados. Nunca borra ni cambia nada en el Switch.
+- **No borra nada en la consola:** la app solo envía los archivos que eliges, lee la lista de instalados y copia juegos cuando pulsas extraer. Nunca borra ni cambia nada en el Switch.
 - **Sin telemetría:** la única conexión de red descarga `versions.json` de titledb una vez al día.
 - **Datos solo locales:** la configuración, la carpeta de inicio, los nombres propios y la lista de instalados están en `~/.config/dbi-loader/config.json`; la lista de versiones, en `~/.cache/dbi-loader/`.
 

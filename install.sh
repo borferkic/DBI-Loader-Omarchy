@@ -16,7 +16,8 @@ refresh_icons() {
 }
 
 if [[ "${1:-}" == "--remove" ]]; then
-  rm -f "$BIN" "$DESKTOP" "$ICONS/scalable/apps/dbi-loader.svg" "$ICONS/scalable/apps/dbi-loader-symbolic.svg"
+  rm -f "$BIN" "$DESKTOP" "$ICONS/scalable/apps/dbi-loader.svg" "$ICONS/scalable/apps/dbi-loader-symbolic.svg" \
+        "$ICONS/scalable/actions/dbi-loader-send-symbolic.svg" "$ICONS/scalable/actions/dbi-loader-extract-symbolic.svg"
   refresh_icons
   echo "DBI Loader Omarchy removed."
   exit 0
@@ -36,6 +37,8 @@ fi
 install -Dm755 "$SRC/dbi-loader" "$BIN"
 install -Dm644 "$SRC/icons/dbi-loader.svg" "$ICONS/scalable/apps/dbi-loader.svg"
 install -Dm644 "$SRC/icons/dbi-loader-symbolic.svg" "$ICONS/scalable/apps/dbi-loader-symbolic.svg"
+install -Dm644 "$SRC/icons/dbi-loader-send-symbolic.svg" "$ICONS/scalable/actions/dbi-loader-send-symbolic.svg"
+install -Dm644 "$SRC/icons/dbi-loader-extract-symbolic.svg" "$ICONS/scalable/actions/dbi-loader-extract-symbolic.svg"
 mkdir -p "$(dirname "$DESKTOP")"
 cat > "$DESKTOP" <<EOF
 [Desktop Entry]
