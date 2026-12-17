@@ -4,11 +4,13 @@
 # script dbibackend que viene con DBI.
 # Copyright (c) 2026 Boris SdK · Licencia MIT · https://github.com/borferkic/DBI-Loader-Omarchy
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 REPO = "https://github.com/borferkic/DBI-Loader-Omarchy"
+RELEASE_NOTES = '<ul><li>Pestañas «Mi PC» y «Switch», cada una con sus filtros; ⟳ vuelve a leer la consola.</li><li>Batch Tools: respaldo de todos los juegos de la Switch a la PC.</li><li>Estado en dos líneas (versión arriba, estado abajo); el ✓ verde ya indica «al día».</li><li>Confirmación antes de quitar un juego de la lista.</li><li>Los nombres largos ya no ensanchan la ventana.</li></ul>'
 
 import json
 import re
+import shutil
 import time
 import struct
 import sys
@@ -86,11 +88,14 @@ def omarchy_css():
     .state-mtp .device-speed, .state-idle .device-speed {{ color: {c["yellow"]}; }}
     .mark {{ font-weight: bold; font-size: {round(size * 1.15)}px; }}
     .status-text {{ font-size: {round(size * 0.85)}px; }}
+    .status-sub {{ font-size: {round(size * 0.75)}px; opacity: 0.8; }}
     .st-ok {{ color: {acc}; }}
     .st-new {{ color: {c["yellow"]}; }}
     .st-online {{ color: {c["blue"]}; }}
     .st-missing {{ color: {c["dark_foreground"]}; }}
     .st-unknown, .st-nodata, .st-other {{ color: {c["muted"]}; }}
+    .tabs button {{ min-height: 30px; padding: 0 16px; }}
+    .tabs button:checked {{ background: {acc}; color: {c["darker_background"]}; border-color: {acc}; font-weight: bold; }}
     .filterbar togglebutton, .filterbar button.toggle {{ min-height: 26px; }}
     .filterbar button:checked {{ background: {acc}; color: {c["darker_background"]}; border-color: {acc};
                                  font-weight: bold; }}
@@ -127,11 +132,18 @@ def omarchy_css():
     dialog.about preferencespage, dialog.about scrolledwindow, dialog.about viewport,
     dialog.about navigation-view, dialog.about navigation-view > * {{ background: {bg}; }}
     dialog.about headerbar {{ background: {bg}; border: none; }}
+    dialog.batch sheet, dialog.batch floating-sheet > sheet {{ background: {bg}; color: {fg}; border: 2px solid {acc};
+        box-shadow: none; }}
+    dialog.batch headerbar, dialog.batch preferencespage, dialog.batch scrolledwindow,
+    dialog.batch viewport {{ background: {bg}; border: none; }}
+    dialog.batch preferencesgroup .heading {{ color: {acc}; }}
     dialog.alert .body {{ color: {c["dark_foreground"]}; }}
     dialog.alert .response-area button {{ border-radius: 0; }}
     button.suggested-action {{ background: {acc}; color: {c["darker_background"]}; border-color: {acc};
                                font-weight: bold; }}
     button.suggested-action:hover {{ background: {c["bright_green"]}; color: {c["darker_background"]}; }}
+    button.suggested-action:disabled {{ background: transparent; color: {c["muted"]}; border-color: {c["muted"]};
+                                        opacity: 1; }}
     button.destructive-action {{ background: transparent; color: {c["red"]}; border-color: {c["red"]}; }}
     button.destructive-action:hover {{ background: {rgba(c["red"], 0.15)}; }}
     .boxed-list {{ background: {c["dark_background"]}; border: 1px solid {rgba(fg, 0.25)}; box-shadow: none; }}
@@ -169,7 +181,13 @@ EN = {
     "{free} libres de {size}": "{free} free of {size}",
     # filtros
     "Todos": "All", "Faltan": "Missing", "Updates": "Updates", "En línea": "Online",
-    "Instalados": "Installed", "Switch": "Switch",
+    "Switch": "Switch", "Mi PC": "My PC",
+    "Solo en Switch": "Only on Switch", "También en PC": "Also on PC", "💾 también en PC": "💾 also on PC",
+    "Volver a leer la consola y la carpeta de inicio": "Read the console and the start folder again",
+    "Leyendo la lista de la consola…": "Reading the console list…",
+    "Lista de la consola actualizada": "Console list updated",
+    "Carpeta de inicio recargada. Para leer la consola, pon DBI en modo MTP":
+        "Start folder reloaded. To read the console, put DBI in MTP mode",
     # servidor
     "Conectado. Elige los archivos en el Switch": "Connected. Pick the files on the Switch",
     "Se perdió la conexión, reconectando…": "Connection lost, reconnecting…",
@@ -209,9 +227,8 @@ EN = {
     "Archivo": "File", "  ⚠ otro ID que el base": "  ⚠ different ID than the base",
     "Instalado": "Installed", "Más nuevo": "Newer", "No instalado": "Not installed",
     "Sin Title ID": "No Title ID", "Otra edición en consola": "Other edition on console",
-    "solo en consola": "console only", "[v{v}] instalado": "[v{v}] installed", "En consola": "On console",
-    "{v} instalado": "{v} installed", "{v} al día": "{v} up to date", "Al día": "Up to date",
-    "{have} → hay {new}": "{have} → {new} available", "Falta update o DLC": "Missing update or DLC",
+    "solo en consola": "console only", "En consola": "On console",
+    "Más nuevo en tu PC": "Newer on your PC", "Falta update o DLC": "Missing update or DLC",
     # renombrar
     "Renombrar juego": "Rename game",
     "Solo cambia el nombre en DBI Loader; los archivos no se tocan.\nAutomático: {name}":
@@ -236,8 +253,26 @@ EN = {
     "Acerca de DBI Loader": "About DBI Loader",
     "Instala juegos en un Nintendo Switch con DBI por USB, muestra lo que ya está en la consola y avisa cuando hay updates nuevos.":
         "Installs games on a Nintendo Switch with DBI over USB, shows what is already on the console and tells you when new updates are out.",
-    "<ul><li>Botones para enviar juegos al Switch y extraerlos a la PC (DBI en modo MTP).</li><li>Barra de progreso con botón para cancelar.</li><li>Barra de desplazamiento más gruesa.</li><li>Página «Acerca de».</li></ul>":
-        "<ul><li>Buttons to send games to the Switch and extract them to the PC (DBI in MTP mode).</li><li>Progress bar with a cancel button.</li><li>Thicker scrollbar.</li><li>About page.</li></ul>",
+    RELEASE_NOTES: '<ul><li>“My PC” and “Switch” tabs, each with its own filters; ⟳ reads the console again.</li><li>Batch Tools: back up every Switch game to the PC.</li><li>Two-line status (version on top, state below); the green ✓ already means up to date.</li><li>Confirmation before removing a game from the list.</li><li>Long names no longer widen the window.</li></ul>',
+    "¿Quitar «{name}» de la lista?": "Remove “{name}” from the list?",
+    "Solo se quita de DBI Loader; el archivo sigue en tu disco y en la consola.":
+        "It is only removed from DBI Loader; the file stays on your disk and on the console.",
+    "{n} archivo(s)": "{n} file(s)",
+    "Respaldo": "Backup",
+    "Copia todos los juegos instalados en la Switch (base, updates y DLC) a la PC, una carpeta por juego. No borra nada de la consola y salta lo que ya está copiado.":
+        "Copies every game installed on the Switch (base, updates and DLC) to the PC, one folder per game. Nothing is deleted from the console and files already copied are skipped.",
+    "Carpeta de destino": "Destination folder", "Sin elegir": "Not chosen", "Cambiar…": "Change…",
+    "Respaldar todos los juegos de la Switch a la PC": "Back up every Switch game to the PC",
+    "Necesita DBI en modo MTP («Run MTP responder»)": "Needs DBI in MTP mode (“Run MTP responder”)",
+    "Respaldar": "Back up", "Respaldando": "Backing up",
+    "Elige primero la carpeta de destino": "Choose the destination folder first",
+    "Revisando los juegos de la consola…": "Checking the games on the console…",
+    "Todo ya está respaldado en {path}": "Everything is already backed up in {path}",
+    "Se copiarán {n} archivo(s) ({size}) a:\n{path}\nEspacio libre: {free}":
+        "{n} file(s) ({size}) will be copied to:\n{path}\nFree space: {free}",
+    "⚠ No hay espacio suficiente en esa carpeta.": "⚠ There is not enough space in that folder.",
+    "Respaldar {n} juego(s)": "Back up {n} game(s)",
+    "Respaldo terminado: {n} archivo(s)": "Backup finished: {n} file(s)",
     "Apoyar en PayPal": "Support on PayPal", "Apoyar en Patreon": "Support on Patreon",
     "Gracias a": "Thanks to", "Aviso": "Notice",
     "DBI Loader Omarchy no está afiliado a Nintendo ni a los desarrolladores de DBI. Nintendo Switch es una marca de Nintendo.":
@@ -278,8 +313,10 @@ DEVICE_STATES = {
     "none": ("Sin Switch", "conéctalo por USB (mejor un puerto USB 2.0)"),
 }
 # Filtros de la lista: clave = estado del juego (ver group_status)
-FILTERS = (("all", "Todos"), ("missing", "Faltan"), ("new", "Updates"), ("online", "En línea"), ("ok", "Instalados"),
-           ("console", "Switch"))
+# Dos pestañas (Mi PC / Switch), cada una con sus filtros
+FILTERS = {"pc": (("all", "Todos"), ("missing", "Faltan"), ("new", "Updates"), ("online", "En línea")),
+           "switch": (("sw_all", "Todos"), ("sw_only", "Solo en Switch"), ("sw_both", "También en PC"),
+                      ("sw_online", "En línea"))}
 # Versiones publicadas por juego (solo consulta; no se descarga ningún update)
 VERSIONS_URL = "https://raw.githubusercontent.com/blawar/titledb/master/versions.json"
 VERSIONS_CACHE = Path.home() / ".cache/dbi-loader/titledb-versions.json"
@@ -335,6 +372,13 @@ def game_key(tid):
 
 def clean_title(name):
     return re.split(r"\s*[\[(]", Path(name).stem, maxsplit=1)[0].strip() or Path(name).stem
+
+
+def short_name(name):
+    """Nombre corto para la barra de progreso: «Título · Base / Update vX / DLC» (sin el Title ID)."""
+    tid, ver, disp = parse_name(name)
+    kind = {"base": "Base", "update": "Update " + ver_label(disp, ver), "dlc": "DLC", "file": ""}[kind_of(tid)]
+    return f"{clean_title(name)} · {kind}" if kind else clean_title(name)
 
 
 def file_status(tid, ver, installed):
@@ -555,6 +599,18 @@ class Window(Adw.ApplicationWindow):
         self.server_btn = Gtk.Button(label=t("Iniciar servidor"), css_classes=["suggested-action"])
         self.server_btn.connect("clicked", self.toggle_server)
         header.pack_end(self.server_btn)
+        self.tab = self.cfg.get("tab") if self.cfg.get("tab") in FILTERS else "pc"
+        tabs = Gtk.Box(css_classes=["linked", "tabs"])
+        self.tab_btns = {}
+        for key, icon in (("pc", "computer-symbolic"), ("switch", "dbi-loader-symbolic")):
+            content = Gtk.Box(spacing=8)
+            content.append(Gtk.Image(icon_name=icon))
+            content.append(Gtk.Label())
+            b = Gtk.ToggleButton(child=content, group=self.tab_btns.get("pc"), active=key == self.tab)
+            b.connect("toggled", lambda btn, k=key: btn.get_active() and self.set_tab(k))
+            self.tab_btns[key] = b
+            tabs.append(b)
+        header.set_title_widget(tabs)
 
         menu = Gio.Menu()
         menu.append(t("Carpeta de inicio…"), "win.set-start-dir")
@@ -565,6 +621,7 @@ class Window(Adw.ApplicationWindow):
         lang_menu.append("Español", "app.lang::es")
         menu.append_section(t("Idioma"), lang_menu)
         about_menu = Gio.Menu()
+        about_menu.append("Batch Tools", "win.batch")
         about_menu.append(t("Acerca de DBI Loader"), "win.about")
         menu.append_section(None, about_menu)
         header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu, primary=True,
@@ -572,6 +629,7 @@ class Window(Adw.ApplicationWindow):
         for name, cb in (("set-start-dir", self.pick_start_dir),
                          ("clear-start-dir", self.clear_start_dir),
                          ("reload-start-dir", self.load_start_dir),
+                         ("batch", self.show_batch),
                          ("about", self.show_about)):
             action = Gio.SimpleAction.new(name, None)
             action.connect("activate", lambda *_a, f=cb: f())
@@ -593,10 +651,13 @@ class Window(Adw.ApplicationWindow):
         self.stack.add_named(self.empty, "empty")
         self.stack.add_named(Gtk.ScrolledWindow(child=clamp, overlay_scrolling=False), "list")
 
-        # Barra de filtro: Todos / Faltan / Instalados + búsqueda.
+        # Barra de filtro de la pestaña activa + búsqueda (+ ⟳ en la pestaña Switch).
         self.expanded = {}  # clave de juego -> desplegado (lo que el usuario eligió)
-        self.filter = self.cfg.get("filter", "all")
+        saved = self.cfg.get("filters", {})
+        self.filters = {tab: saved.get(tab) if saved.get(tab) in dict(opts) else opts[0][0]
+                        for tab, opts in FILTERS.items()}
         self.filter_btns = {}
+        self.chip_rows = {}
         filterbar = Gtk.Box(spacing=6, margin_top=8, margin_bottom=4, margin_start=12, margin_end=12,
                             css_classes=["filterbar"])
         chips = Gtk.Box(spacing=6, margin_top=2, margin_bottom=2)  # franja deslizable: la ventana nunca se ensancha
@@ -604,13 +665,20 @@ class Window(Adw.ApplicationWindow):
                                           hscrollbar_policy=Gtk.PolicyType.EXTERNAL,  # sin barra encima de los botones
                                           propagate_natural_height=True)
         filterbar.append(chips_scroll)
-        first = None
-        for key, _label in FILTERS:
-            b = Gtk.ToggleButton(group=first, active=key == self.filter)
-            first = first or b
-            b.connect("toggled", lambda btn, k=key: btn.get_active() and self.set_filter(k))
-            self.filter_btns[key] = b
-            chips.append(b)
+        for tab, opts in FILTERS.items():
+            row, first = Gtk.Box(spacing=6), None
+            for key, _label in opts:
+                b = Gtk.ToggleButton(group=first, active=key == self.filters[tab])
+                first = first or b
+                b.connect("toggled", lambda btn, k=key, tb=tab: btn.get_active() and self.set_filter(tb, k))
+                self.filter_btns[key] = b
+                row.append(b)
+            self.chip_rows[tab] = row
+            chips.append(row)
+        self.reload_btn = Gtk.Button(icon_name="view-refresh-symbolic", valign=Gtk.Align.CENTER,
+                                     tooltip_text=t("Volver a leer la consola y la carpeta de inicio"))
+        self.reload_btn.connect("clicked", lambda *_: self.reload_lists())
+        filterbar.append(self.reload_btn)
         self.search = Gtk.SearchEntry(placeholder_text=t("Buscar…"), hexpand=False, halign=Gtk.Align.END,
                                       width_chars=12)
         self.search.connect("search-changed", lambda *_: self.refresh())
@@ -619,7 +687,7 @@ class Window(Adw.ApplicationWindow):
 
         self.status = Gtk.Label(xalign=0, label=t("Servidor detenido"), css_classes=["dim-label"],
                                 ellipsize=3)
-        self.progress = Gtk.ProgressBar(show_text=True, visible=False)
+        self.progress = Gtk.ProgressBar(show_text=True, visible=False, ellipsize=2)  # 2 = recortar al medio: el % siempre se ve
 
         # Tarjeta del dispositivo: estado del Switch + progreso + estado del servidor.
         self.dev_icon = Gtk.Image(icon_name="dbi-loader-symbolic", pixel_size=36, valign=Gtk.Align.CENTER)
@@ -817,6 +885,9 @@ class Window(Adw.ApplicationWindow):
                                      "names": {f"{k:016X}": n for k, n in (gnames or {}).items()}}
             save_config(self.cfg)
             self.refresh()
+            if getattr(self, "_manual_reload", False):
+                self.toast(t("Lista de la consola actualizada"))
+        self._manual_reload = False
         return False
 
     def _storage_info(self, f, res, key):
@@ -897,15 +968,21 @@ class Window(Adw.ApplicationWindow):
             msg += t(", {n} omitido(s) por nombre repetido", n=dupes)
         self.toasts.add_toast(Adw.Toast(title=msg, timeout=3))
 
-    def remove(self, name):
-        with self.lock:
-            self.files.pop(name, None)
-        self.refresh()
-
     def clear(self):
         with self.lock:
             self.files.clear()
         self.refresh()
+
+    def confirm_remove(self, heading, names):
+        alert = Adw.AlertDialog(heading=heading,
+                                body=t("Solo se quita de DBI Loader; el archivo sigue en tu disco y en la consola.")
+                                + "\n" + t("{n} archivo(s)", n=len(names)),
+                                default_response="cancel", close_response="cancel")
+        alert.add_response("cancel", t("Cancelar"))
+        alert.add_response("remove", t("Quitar"))
+        alert.set_response_appearance("remove", Adw.ResponseAppearance.DESTRUCTIVE)
+        alert.connect("response", lambda _a, r: r == "remove" and self.remove_many(names))
+        alert.present(self)
 
     def remove_many(self, names):
         with self.lock:
@@ -913,9 +990,31 @@ class Window(Adw.ApplicationWindow):
                 self.files.pop(n, None)
         self.refresh()
 
-    def set_filter(self, key):
-        self.filter = key
-        self.cfg["filter"] = key
+    def reload_lists(self):
+        """⟳: vuelve a escanear la carpeta de inicio y, si DBI está en MTP, a leer la lista de la consola."""
+        with self.lock:
+            for name in [n for n, p in self.files.items() if not p.exists()]:
+                del self.files[name]  # en su sitio: el servidor usa este mismo diccionario
+        if self.start_dir():
+            self.add_paths([self.start_dir()], quiet=True)
+        found = find_switch()
+        if found and found[0] == "mtp":
+            self._manual_reload = True
+            self.read_installed(found[2])
+            self.toast(t("Leyendo la lista de la consola…"))
+        else:
+            self.refresh()
+            self.toast(t("Carpeta de inicio recargada. Para leer la consola, pon DBI en modo MTP"), 6)
+
+    def set_tab(self, tab):
+        self.tab = tab
+        self.cfg["tab"] = tab
+        save_config(self.cfg)
+        self.refresh()
+
+    def set_filter(self, tab, key):
+        self.filters[tab] = key
+        self.cfg["filters"] = self.filters
         save_config(self.cfg)
         self.refresh()
 
@@ -955,36 +1054,48 @@ class Window(Adw.ApplicationWindow):
             online[key] = online_update([], inst, versions, keys=[int(key[3:], 16)])
         console = sorted(console.items(), key=lambda kv: kv[1]["title"].lower())
 
-        counts = {"all": len(groups), **{k: sum(s == k for s in stats.values()) for k in ("missing", "new", "ok")},
-                  "online": sum(1 for v in online.values() if v), "console": len(console)}
-        for key, label in FILTERS:
-            known = bool(versions) if key == "online" else inst is not None
-            n = counts[key] if key == "all" or known else "–"
-            self.filter_btns[key].set_label(f"{t(label)} {n}")
+        # Juegos de la lista que también están en la consola
+        inst_keys = {game_key(tid) for tid in (inst or {})}
+        on_console = {k for k, g in groups if any(game_key(f[2]) in inst_keys for f in g["files"] if f[2] is not None)}
+
+        known = inst is not None
+        counts = {"all": len(groups), **{k: sum(s == k for s in stats.values()) for k in ("missing", "new")},
+                  "online": sum(1 for k, _g in groups if online[k]),
+                  "sw_all": len(console) + len(on_console), "sw_only": len(console), "sw_both": len(on_console),
+                  "sw_online": sum(1 for k, _c in console if online[k]) + sum(1 for k in on_console if online[k])}
+        for tab, opts in FILTERS.items():
+            for key, label in opts:
+                ok = bool(versions) if key in ("online", "sw_online") else key == "all" or known
+                self.filter_btns[key].set_label(f"{t(label)} {counts[key] if ok else '–'}")
+        for tab, label, n in (("pc", "Mi PC", counts["all"]), ("switch", "Switch", counts["sw_all"] if known else "–")):
+            self.tab_btns[tab].get_child().get_last_child().set_label(f"{t(label)} {n}")
+        for tab, row in self.chip_rows.items():
+            row.set_visible(tab == self.tab)
+        self.reload_btn.set_visible(self.tab == "switch")
 
         query = self.search.get_text().strip().lower()
-        for key, g in groups:
-            st = stats[key]
-            if self.filter == "console":
-                break
-            if self.filter == "online":
-                if not online[key]:
+        flt = self.filters[self.tab]
+        if self.tab == "pc":
+            for key, g in groups:
+                if flt == "online" and not online[key] or flt in ("missing", "new") and stats[key] != flt:
                     continue
-            elif self.filter != "all" and st != self.filter:
-                continue
-            if query and query not in g["title"].lower() and not any(query in f[0].lower() for f in g["files"]):
-                continue
-            self.listbox.append(self.game_row(key, g, st, inst, online[key]))
-        if self.filter in ("console", "online"):
-            for key, c in console:
-                if self.filter == "online" and not online[key]:
+                if query and query not in g["title"].lower() and not any(query in f[0].lower() for f in g["files"]):
                     continue
-                if query and query not in c["title"].lower():
+                self.listbox.append(self.game_row(key, g, stats[key], inst, online[key]))
+        else:
+            entries = [(g["title"], key, g, True) for key, g in groups if key in on_console] + \
+                      [(c["title"], key, c, False) for key, c in console]
+            for title, key, g, local in sorted(entries, key=lambda e: e[0].lower()):
+                if flt == "sw_only" and local or flt == "sw_both" and not local or flt == "sw_online" and not online[key]:
                     continue
-                self.listbox.append(self.console_row(key, c, online[key]))
+                if query and query not in title.lower():
+                    continue
+                self.listbox.append(self.game_row(key, g, stats[key], inst, online[key], also_pc=True) if local
+                                    else self.console_row(key, g, online[key]))
 
-        self.stack.set_visible_child_name("list" if files else "empty")
-        self.filterbar.set_visible(bool(files))
+        shown = bool(files) or self.tab == "switch"
+        self.stack.set_visible_child_name("list" if shown else "empty")
+        self.filterbar.set_visible(shown)
         info = self.cfg.get("installed")
         if info:
             mins = int((time.time() - info["time"]) // 60)
@@ -996,7 +1107,7 @@ class Window(Adw.ApplicationWindow):
             text += t(" · titledb: última versión registrada {date}", date=fmt_date(self.versions_date))
         self.inst_label.set_label(text)
 
-    def game_row(self, key, g, st, inst, online=None):
+    def game_row(self, key, g, st, inst, online=None, also_pc=False):
         files = g["files"]
         main = [f for f in files if f[5] in ("base", "file")] or files
         size = sum(f[1].stat().st_size for f in main)
@@ -1011,7 +1122,8 @@ class Window(Adw.ApplicationWindow):
         row.add_prefix(self.mark(st))
         rm = Gtk.Button(icon_name="list-remove-symbolic", valign=Gtk.Align.CENTER, css_classes=["flat"],
                         tooltip_text=t("Quitar el juego de la lista"))
-        rm.connect("clicked", lambda _b, names=[f[0] for f in files]: self.remove_many(names))
+        rm.connect("clicked", lambda _b, names=[f[0] for f in files]: self.confirm_remove(
+            t("¿Quitar «{name}» de la lista?", name=g["title"]), names))
         row.add_suffix(rm)  # ExpanderRow pone cada sufijo nuevo a la izquierda del anterior
         ren = Gtk.Button(icon_name="document-edit-symbolic", valign=Gtk.Align.CENTER, css_classes=["flat", "rename"],
                          tooltip_text=t("Renombrar"))
@@ -1023,11 +1135,13 @@ class Window(Adw.ApplicationWindow):
         gk = base_key if base_key is not None else next((game_key(f[2]) for f in files if f[2] is not None), None)
         if gk is not None and f"{gk:016X}" in self.cfg.get("installed", {}).get("names", {}):
             row.add_suffix(self.transfer_button("extract", lambda: self.extract_game(gk)))
-        row.add_suffix(Gtk.Label(label=self.group_summary(files, st, inst, online), css_classes=[f"st-{st}", "status-text"]))
+        row.add_suffix(self.status_box(*self.group_summary(files, st, inst, online), f"st-{st}"))
         if online:
             ver, date = online
-            row.add_suffix(Gtk.Label(label=f"🌐 [v{ver}] {fmt_date(date)} ·", css_classes=["st-online", "status-text"],
-                                     tooltip_text=t("titledb tiene esta versión publicada; no está instalada ni en tu carpeta")))
+            row.add_suffix(self.status_box(f"🌐 [v{ver}]", fmt_date(date), "st-online",
+                                           t("titledb tiene esta versión publicada; no está instalada ni en tu carpeta")))
+        if also_pc:
+            row.add_suffix(Gtk.Label(label=t("💾 también en PC") + " ·", css_classes=["dim-label", "status-text"]))
 
         for (name, path, tid, ver, disp, kind), fst in zip(files, statuses):
             label = {"base": "Base", "update": f"Update {ver_label(disp, ver)}",
@@ -1044,7 +1158,7 @@ class Window(Adw.ApplicationWindow):
             sub.add_suffix(Gtk.Label(label=text, css_classes=[f"st-{fst}", "status-text"]))
             b = Gtk.Button(icon_name="list-remove-symbolic", valign=Gtk.Align.CENTER, css_classes=["flat"],
                            tooltip_text=t("Quitar"))
-            b.connect("clicked", lambda _b, n=name: self.remove(n))
+            b.connect("clicked", lambda _b, n=name: self.confirm_remove(t("¿Quitar «{name}» de la lista?", name=n), [n]))
             sub.add_suffix(self.transfer_button("send", lambda p=path: self.send_files([p])))
             sub.add_suffix(b)
             row.add_row(sub)
@@ -1064,12 +1178,11 @@ class Window(Adw.ApplicationWindow):
         row.add_suffix(ren)
         row.add_suffix(self.transfer_button("extract", lambda gk=int(key[3:], 16): self.extract_game(gk)))
         newest = max((v for _t, v in upd), default=None)
-        row.add_suffix(Gtk.Label(label=t("[v{v}] instalado", v=newest) if newest is not None else t("Instalado"),
-                                 css_classes=["st-ok", "status-text"]))
+        row.add_suffix(self.status_box(f"[v{newest}]" if newest is not None else "", t("Instalado"), "st-ok"))
         if online:
             ver, date = online
-            row.add_suffix(Gtk.Label(label=f"🌐 [v{ver}] {fmt_date(date)} ·", css_classes=["st-online", "status-text"],
-                                     tooltip_text=t("titledb tiene esta versión publicada; no está instalada")))
+            row.add_suffix(self.status_box(f"🌐 [v{ver}]", fmt_date(date), "st-online",
+                                           t("titledb tiene esta versión publicada; no está instalada")))
         for tid, ver in sorted(c["titles"].items()):
             kind = kind_of(tid)
             label = {"base": "Base", "update": f"Update [v{ver}]", "dlc": f"DLC [{tid:016X}]"}[kind]
@@ -1110,24 +1223,32 @@ class Window(Adw.ApplicationWindow):
         return Gtk.Label(label=sym, width_chars=2, css_classes=[f"st-{st}", "mark"])
 
     @staticmethod
+    def status_box(top, bottom, css, tooltip=None):
+        """Estado a la derecha en dos líneas: arriba la versión, abajo la palabra; las vacías no se muestran."""
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER, tooltip_text=tooltip)
+        for text, extra in ((top, []), (bottom, ["status-sub"])):
+            if text:
+                box.append(Gtk.Label(label=text, xalign=1, css_classes=[css, "status-text", *extra]))
+        return box
+
+    @staticmethod
     def group_summary(files, st, inst, online=None):
+        """(versión, palabra) del juego; el ✓ verde ya dice «al día», así que eso no se escribe."""
         if st == "nodata":
-            return ""
+            return "", ""
         if st == "unknown":
-            return t("Sin Title ID")
+            return "", t("Sin Title ID")
         if st == "missing":
-            return t("No instalado")
+            return "", t("No instalado")
         upd = [f for f in files if f[5] == "update"]
         newest = max(upd, key=lambda f: f[3]) if upd else None
         name = lambda f: ver_label(f[4], f[3])
-        if st == "ok":
-            if online:  # instalado, pero titledb conoce un update más nuevo
-                return t("{v} instalado", v=name(newest)) if newest else t("Instalado")
-            return t("{v} al día", v=name(newest)) if newest else t("Al día")
+        if st == "ok":  # con 🌐 al lado: instalado, pero titledb conoce un update más nuevo
+            return (name(newest) if newest else ""), (t("Instalado") if online else "")
         if newest and inst.get(newest[2]) is not None and newest[3] > inst[newest[2]]:
             have = next((f for f in files if f[2] == newest[2] and f[3] == inst[newest[2]]), None)
-            return t("{have} → hay {new}", have=name(have) if have else "[v%d]" % inst[newest[2]], new=name(newest))
-        return t("Falta update o DLC")
+            return f"{name(have) if have else '[v%d]' % inst[newest[2]]} → {name(newest)}", t("Más nuevo en tu PC")
+        return "", t("Falta update o DLC")
 
     # --- acerca de ---
     def show_about(self):
@@ -1139,10 +1260,7 @@ class Window(Adw.ApplicationWindow):
             comments=t("Instala juegos en un Nintendo Switch con DBI por USB, muestra lo que ya está "
                        "en la consola y avisa cuando hay updates nuevos."),
             release_notes_version=VERSION,
-            release_notes=t("<ul><li>Botones para enviar juegos al Switch y extraerlos a la PC (DBI en modo MTP).</li>"
-                            "<li>Barra de progreso con botón para cancelar.</li>"
-                            "<li>Barra de desplazamiento más gruesa.</li>"
-                            "<li>Página «Acerca de».</li></ul>"))
+            release_notes=t(RELEASE_NOTES))
         about.add_link(t("Apoyar en PayPal"), "https://paypal.me/borissdk")
         about.add_link(t("Apoyar en Patreon"), "https://patreon.com/borissdk")
         about.add_acknowledgement_section(t("Gracias a"), [
@@ -1211,18 +1329,24 @@ class Window(Adw.ApplicationWindow):
             return
         self.extract_to(src, base / folder)
 
-    def extract_to(self, src_dir, dst_dir):
-        """Copia los juegos (Base, Update, DLC) de una carpeta de «Installed games»; salta los que ya están."""
+    @staticmethod
+    def game_jobs(src_dir, dst_dir):
+        """Archivos (Base, Update, DLC) de una carpeta de «Installed games» que faltan en dst_dir: [(src, dst, tamaño)]."""
         jobs = []
+        for i in src_dir.enumerate_children("standard::name,standard::type,standard::size", 0, None):
+            n = i.get_name()
+            if i.get_file_type() != Gio.FileType.REGULAR or not n.lower().endswith(tuple(EXTS)):
+                continue
+            dst = dst_dir / n
+            if dst.exists() and dst.stat().st_size == i.get_size():
+                continue
+            jobs.append((src_dir.get_child(n), Gio.File.new_for_path(str(dst)), i.get_size()))
+        return jobs
+
+    def extract_to(self, src_dir, dst_dir):
+        """Copia un juego de la consola a dst_dir; salta lo que ya está."""
         try:
-            for i in src_dir.enumerate_children("standard::name,standard::type,standard::size", 0, None):
-                n = i.get_name()
-                if i.get_file_type() != Gio.FileType.REGULAR or not n.lower().endswith(tuple(EXTS)):
-                    continue
-                dst = dst_dir / n
-                if dst.exists() and dst.stat().st_size == i.get_size():
-                    continue
-                jobs.append((src_dir.get_child(n), Gio.File.new_for_path(str(dst))))
+            jobs = [(src, dst) for src, dst, _size in self.game_jobs(src_dir, dst_dir)]
         except GLib.Error as e:
             self.toast(t("Error al copiar: {err}", err=e.message), 6)
             return
@@ -1231,6 +1355,111 @@ class Window(Adw.ApplicationWindow):
             return
         dst_dir.mkdir(parents=True, exist_ok=True)
         self.start_copy(jobs, "extract", lambda: self.add_paths([str(dst_dir)], quiet=True))
+
+    # --- Batch Tools: respaldo completo de la consola ---
+    def backup_dir(self):
+        d = self.cfg.get("backup_dir")
+        return Path(d) if d and Path(d).is_dir() else self.start_dir()
+
+    def show_batch(self):
+        dlg = Adw.Dialog(title="Batch Tools", content_width=560, css_classes=["batch"])
+        group = Adw.PreferencesGroup(
+            title=t("Respaldo"),
+            description=t("Copia todos los juegos instalados en la Switch (base, updates y DLC) a la PC, "
+                          "una carpeta por juego. No borra nada de la consola y salta lo que ya está copiado."))
+        dest = self.backup_dir()
+        dest_row = Adw.ActionRow(title=t("Carpeta de destino"),
+                                 subtitle=GLib.markup_escape_text(str(dest) if dest else t("Sin elegir")))
+        change = Gtk.Button(label=t("Cambiar…"), valign=Gtk.Align.CENTER)
+        change.connect("clicked", lambda *_: self.pick_backup_dir(dest_row))
+        dest_row.add_suffix(change)
+        run_row = Adw.ActionRow(title=t("Respaldar todos los juegos de la Switch a la PC"),
+                                subtitle=t("Necesita DBI en modo MTP («Run MTP responder»)"))
+        run = Gtk.Button(label=t("Respaldar"), valign=Gtk.Align.CENTER, css_classes=["suggested-action"])
+        run.connect("clicked", lambda *_: self.backup_all(dlg))
+        run_row.add_suffix(run)
+        group.add(dest_row)
+        group.add(run_row)
+        page = Adw.PreferencesPage()
+        page.add(group)
+        view = Adw.ToolbarView(content=page)
+        view.add_top_bar(Adw.HeaderBar())
+        dlg.set_child(view)
+        dlg.present(self)
+
+    def pick_backup_dir(self, row):
+        dlg = Gtk.FileDialog(title=t("Carpeta de destino"), modal=True)
+        if self.backup_dir():
+            dlg.set_initial_folder(Gio.File.new_for_path(str(self.backup_dir())))
+
+        def done(d, res):
+            try:
+                path = d.select_folder_finish(res).get_path()
+            except GLib.Error:
+                return
+            self.cfg["backup_dir"] = path
+            save_config(self.cfg)
+            row.set_subtitle(GLib.markup_escape_text(path))
+        dlg.select_folder(self, None, done)
+
+    def backup_all(self, dlg):
+        src = self.mtp_folder("Installed games")
+        if src is None:
+            self.toast(t("Pon DBI en modo MTP («Run MTP responder») para enviar o extraer"), 6)
+            return
+        dest = self.backup_dir()
+        if dest is None:
+            self.toast(t("Elige primero la carpeta de destino"))
+            return
+        if self.copying:
+            self.toast(t("Espera a que termine la copia en curso"))
+            return
+        dlg.close()
+        self.toast(t("Revisando los juegos de la consola…"))
+        threading.Thread(target=self._backup_scan, args=(src, dest), daemon=True).start()
+
+    def _backup_scan(self, src, dest):
+        jobs, games = [], 0
+        try:
+            for d in src.enumerate_children("standard::name,standard::type", 0, None):
+                if d.get_file_type() == Gio.FileType.DIRECTORY:
+                    found = self.game_jobs(src.get_child(d.get_name()), dest / d.get_name())
+                    jobs += found
+                    games += bool(found)
+        except GLib.Error as e:
+            GLib.idle_add(self.toast, t("Error al copiar: {err}", err=e.message), 6)
+            return
+        GLib.idle_add(self._backup_confirm, jobs, games, dest)
+
+    def _backup_confirm(self, jobs, games, dest):
+        if not jobs:
+            self.toast(t("Todo ya está respaldado en {path}", path=str(dest)), 6)
+            return False
+        size = sum(j[2] for j in jobs)
+        free = shutil.disk_usage(dest).free
+        body = t("Se copiarán {n} archivo(s) ({size}) a:\n{path}\nEspacio libre: {free}",
+                 n=len(jobs), size=human(size), path=str(dest), free=human(free))
+        if size > free:
+            body += "\n\n" + t("⚠ No hay espacio suficiente en esa carpeta.")
+        alert = Adw.AlertDialog(heading=t("Respaldar {n} juego(s)", n=games), body=body,
+                                default_response="start", close_response="cancel")
+        alert.add_response("cancel", t("Cancelar"))
+        alert.add_response("start", t("Respaldar"))
+        alert.set_response_appearance("start", Adw.ResponseAppearance.SUGGESTED)
+        alert.set_response_enabled("start", size <= free)
+
+        def done(_a, response):
+            if response != "start":
+                return
+            for _src, dst, _size in jobs:
+                Path(dst.get_path()).parent.mkdir(parents=True, exist_ok=True)
+            start = self.start_dir()
+            inside = start is not None and dest.resolve().is_relative_to(start.resolve())
+            self.start_copy([(s, d) for s, d, _size in jobs], "backup",
+                            (lambda: self.add_paths([str(dest)], quiet=True)) if inside else None)
+        alert.connect("response", done)
+        alert.present(self)
+        return False
 
     def start_copy(self, jobs, kind, after=None):
         if self.copying:
@@ -1241,10 +1470,10 @@ class Window(Adw.ApplicationWindow):
         threading.Thread(target=self._copy_worker, args=(jobs, kind, after, self.copying), daemon=True).start()
 
     def _copy_worker(self, jobs, kind, after, cancel):
-        verb = t("Enviando") if kind == "send" else t("Extrayendo")
+        verb = t({"send": "Enviando", "extract": "Extrayendo", "backup": "Respaldando"}[kind])
         done, err = 0, None
         for i, (src, dst) in enumerate(jobs, 1):
-            label = f"{verb} {i}/{len(jobs)} · {src.get_basename()}"
+            label = f"{verb} {i}/{len(jobs)} · {short_name(src.get_basename())}"
             last = [-1]
 
             def prog(cur, total, *_):
@@ -1252,12 +1481,13 @@ class Window(Adw.ApplicationWindow):
                 if pct != last[0]:  # avisar a la interfaz solo cuando cambia el porcentaje
                     last[0] = pct
                     GLib.idle_add(self._copy_progress, label, pct / 100)
+            GLib.idle_add(self.progress.set_tooltip_text, src.get_basename())
             GLib.idle_add(self._copy_progress, label, 0)
             try:
                 src.copy(dst, Gio.FileCopyFlags.NONE, cancel, prog)
                 done += 1
             except GLib.Error as e:
-                if kind == "extract" and dst.query_exists(None):
+                if kind != "send" and dst.query_exists(None):
                     dst.delete(None)  # no dejar un archivo a medias en la PC
                 err = None if cancel.is_cancelled() else e.message
                 break
@@ -1279,6 +1509,8 @@ class Window(Adw.ApplicationWindow):
             text = t("Copia cancelada ({done} de {total})", done=done, total=total)
         elif kind == "send":
             text = t("Enviado al Switch: {n} archivo(s). DBI los instala en la SD", n=done)
+        elif kind == "backup":
+            text = t("Respaldo terminado: {n} archivo(s)", n=done)
         else:
             text = t("Extraído: {n} archivo(s)", n=done)
         self.status.set_label(text)
@@ -1346,7 +1578,8 @@ class Window(Adw.ApplicationWindow):
             else:
                 self.progress.set_visible(True)
                 self.progress.set_fraction(frac)
-                self.progress.set_text(f"{name} · {frac * 100:.0f}%")
+                self.progress.set_text(f"{short_name(name)} · {frac * 100:.0f}%")
+                self.progress.set_tooltip_text(name)
                 self.status.set_label(t("Enviando…") if frac < 1 else t("Enviado: {name}", name=name))
         GLib.idle_add(update)
 
