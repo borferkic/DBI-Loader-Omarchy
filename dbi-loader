@@ -4,9 +4,9 @@
 # script dbibackend que viene con DBI.
 # Copyright (c) 2026 Boris SdK · Licencia MIT · https://github.com/borferkic/DBI-Loader-Omarchy
 
-VERSION = "1.2.1"
+VERSION = "1.2.2"
 REPO = "https://github.com/borferkic/DBI-Loader-Omarchy"
-RELEASE_NOTES = '<ul><li>El respaldo y extraer ya no copian juegos que tienes con otro nombre: comparan Title ID y versión.</li><li>Pestañas «Mi PC» y «Switch», cada una con sus filtros; ⟳ vuelve a leer la consola.</li><li>Batch Tools: respaldo de todos los juegos de la Switch a la PC.</li><li>Estado en dos líneas (versión arriba, estado abajo); el ✓ verde ya indica «al día».</li><li>Confirmación antes de quitar un juego de la lista.</li><li>Los nombres largos ya no ensanchan la ventana.</li></ul>'
+RELEASE_NOTES = '<ul><li>Lo que envías se marca como instalado al terminar la copia (DBI no actualiza su lista hasta volver a entrar en MTP).</li><li>El filtro «Faltan» ahora se llama «No instalados».</li><li>El respaldo y extraer ya no copian juegos que tienes con otro nombre: comparan Title ID y versión.</li><li>Pestañas «Mi PC» y «Switch», cada una con sus filtros; ⟳ vuelve a leer la consola.</li><li>Batch Tools: respaldo de todos los juegos de la Switch a la PC.</li><li>Estado en dos líneas (versión arriba, estado abajo); el ✓ verde ya indica «al día».</li><li>Confirmación antes de quitar un juego de la lista.</li><li>Los nombres largos ya no ensanchan la ventana.</li></ul>'
 
 import json
 import re
@@ -180,7 +180,7 @@ EN = {
     "conéctalo por USB (mejor un puerto USB 2.0)": "connect it over USB (a USB 2.0 port works best)",
     "{free} libres de {size}": "{free} free of {size}",
     # filtros
-    "Todos": "All", "Faltan": "Missing", "Updates": "Updates", "En línea": "Online",
+    "Todos": "All", "No instalados": "Not installed", "Updates": "Updates", "En línea": "Online",
     "Switch": "Switch", "Mi PC": "My PC",
     "Solo en Switch": "Only on Switch", "También en PC": "Also on PC", "💾 también en PC": "💾 also on PC",
     "Volver a leer la consola y la carpeta de inicio": "Read the console and the start folder again",
@@ -253,7 +253,7 @@ EN = {
     "Acerca de DBI Loader": "About DBI Loader",
     "Instala juegos en un Nintendo Switch con DBI por USB, muestra lo que ya está en la consola y avisa cuando hay updates nuevos.":
         "Installs games on a Nintendo Switch with DBI over USB, shows what is already on the console and tells you when new updates are out.",
-    RELEASE_NOTES: '<ul><li>Backup and extract no longer copy games you have under another name: they compare Title ID and version.</li><li>“My PC” and “Switch” tabs, each with its own filters; ⟳ reads the console again.</li><li>Batch Tools: back up every Switch game to the PC.</li><li>Two-line status (version on top, state below); the green ✓ already means up to date.</li><li>Confirmation before removing a game from the list.</li><li>Long names no longer widen the window.</li></ul>',
+    RELEASE_NOTES: '<ul><li>What you send shows as installed as soon as the copy ends (DBI does not refresh its list until you enter MTP again).</li><li>The “Missing” filter is now called “Not installed”.</li><li>Backup and extract no longer copy games you have under another name: they compare Title ID and version.</li><li>“My PC” and “Switch” tabs, each with its own filters; ⟳ reads the console again.</li><li>Batch Tools: back up every Switch game to the PC.</li><li>Two-line status (version on top, state below); the green ✓ already means up to date.</li><li>Confirmation before removing a game from the list.</li><li>Long names no longer widen the window.</li></ul>',
     "¿Quitar «{name}» de la lista?": "Remove “{name}” from the list?",
     "Solo se quita de DBI Loader; el archivo sigue en tu disco y en la consola.":
         "It is only removed from DBI Loader; the file stays on your disk and on the console.",
@@ -314,7 +314,7 @@ DEVICE_STATES = {
 }
 # Filtros de la lista: clave = estado del juego (ver group_status)
 # Dos pestañas (Mi PC / Switch), cada una con sus filtros
-FILTERS = {"pc": (("all", "Todos"), ("missing", "Faltan"), ("new", "Updates"), ("online", "En línea")),
+FILTERS = {"pc": (("all", "Todos"), ("missing", "No instalados"), ("new", "Updates"), ("online", "En línea")),
            "switch": (("sw_all", "Todos"), ("sw_only", "Solo en Switch"), ("sw_both", "También en PC"),
                       ("sw_online", "En línea"))}
 # Versiones publicadas por juego (solo consulta; no se descarga ningún update)
@@ -800,6 +800,8 @@ class Window(Adw.ApplicationWindow):
             self.dev_serial.set_label(hint)
             self.dev_speed.set_label("")
         if state != self.dev_state:
+            if state == "mtp" and self.dev_state is not None and self.cfg.pop("sent", None):
+                save_config(self.cfg)  # DBI vuelve a armar su lista al entrar en MTP
             for s in DEVICE_STATES:
                 self.dev_card.remove_css_class(f"state-{s}")
             self.dev_card.add_css_class(f"state-{state}")
@@ -883,6 +885,8 @@ class Window(Adw.ApplicationWindow):
         elif titles is not None:
             self.cfg["installed"] = {"time": time.time(), "titles": {f"{k:016X}": v for k, v in titles.items()},
                                      "names": {f"{k:016X}": n for k, n in (gnames or {}).items()}}
+            self.cfg["sent"] = {k: v for k, v in self.cfg.get("sent", {}).items()
+                                if titles.get(int(k, 16), -1) < v}  # quitar los que DBI ya muestra
             save_config(self.cfg)
             self.refresh()
             if getattr(self, "_manual_reload", False):
@@ -1020,7 +1024,12 @@ class Window(Adw.ApplicationWindow):
 
     def installed(self):
         titles = self.cfg.get("installed", {}).get("titles")
-        return {int(k, 16): v for k, v in titles.items()} if titles is not None else None
+        if titles is None:
+            return None
+        inst = {int(k, 16): v for k, v in titles.items()}
+        for k, v in self.cfg.get("sent", {}).items():  # enviados en esta sesión de DBI: su lista aún no los trae
+            inst[int(k, 16)] = max(v, inst.get(int(k, 16), 0))
+        return inst
 
     def refresh(self):
         self.listbox.remove_all()
@@ -1483,7 +1492,7 @@ class Window(Adw.ApplicationWindow):
 
     def _copy_worker(self, jobs, kind, after, cancel):
         verb = t({"send": "Enviando", "extract": "Extrayendo", "backup": "Respaldando"}[kind])
-        done, err = 0, None
+        done, err, ok = 0, None, []
         for i, (src, dst) in enumerate(jobs, 1):
             label = f"{verb} {i}/{len(jobs)} · {short_name(src.get_basename())}"
             last = [-1]
@@ -1498,12 +1507,13 @@ class Window(Adw.ApplicationWindow):
             try:
                 src.copy(dst, Gio.FileCopyFlags.NONE, cancel, prog)
                 done += 1
+                ok.append(src.get_basename())
             except GLib.Error as e:
                 if kind != "send" and dst.query_exists(None):
                     dst.delete(None)  # no dejar un archivo a medias en la PC
                 err = None if cancel.is_cancelled() else e.message
                 break
-        GLib.idle_add(self._copy_done, kind, done, len(jobs), err, after)
+        GLib.idle_add(self._copy_done, kind, done, len(jobs), err, after, ok)
 
     def _copy_progress(self, label, frac):
         self.progress.set_visible(True)
@@ -1511,7 +1521,7 @@ class Window(Adw.ApplicationWindow):
         self.progress.set_text(f"{label} · {frac * 100:.0f}%")
         return False
 
-    def _copy_done(self, kind, done, total, err, after):
+    def _copy_done(self, kind, done, total, err, after, ok=()):
         self.copying = None
         self.copy_cancel.set_visible(False)
         self.progress.set_visible(False)
@@ -1529,6 +1539,13 @@ class Window(Adw.ApplicationWindow):
         self.toast(text, 6)
         if after and done:
             after()
+        if kind == "send" and ok:  # DBI no actualiza su lista hasta otra sesión MTP: anotar lo enviado
+            sent = self.cfg.setdefault("sent", {})
+            for tid, ver, _ in map(parse_name, ok):
+                if tid is not None:
+                    sent[f"{tid:016X}"] = max(ver, sent.get(f"{tid:016X}", 0))
+            save_config(self.cfg)
+            self.refresh()
         return False
 
     # --- selectores y arrastrar ---

@@ -18,7 +18,7 @@
 
 **A desktop app for Omarchy that sends games from your PC to a Nintendo Switch running DBI over USB, and shows what is already installed on the console.**
 
-Latest release: `1.2.1`.
+Latest release: `1.2.2`.
 
 <div align="center">
   <img width="520" alt="Main window with games grouped by title, install status marks and the Switch connection card" src="docs/images/main-window-en.png" />
@@ -41,11 +41,11 @@ Latest release: `1.2.1`.
 - **What is on the console**
   - With DBI in MTP mode, the app reads `Installed games` and stores the list, so the marks stay visible in DBIbackend mode.
   - Two tabs in the title bar: **My PC** (your files) and **Switch** (everything installed on the console, marked `💾 also on PC` when you have the files).
-  - My PC filters: `All`, `Missing`, `Updates`, `Online`. Switch filters: `All`, `Only on Switch`, `Also on PC`, `Online`, plus ⟳ to read the console and the start folder again. Search in both.
+  - My PC filters: `All`, `Not installed`, `Updates`, `Online`. Switch filters: `All`, `Only on Switch`, `Also on PC`, `Online`, plus ⟳ to read the console and the start folder again. Search in both.
   - Marks per game: ✓ up to date, ↑ newer update or missing DLC, ○ not installed. The status column shows the version on top and the state below.
   - Removing a game from the list asks first; files are never deleted.
 - **Send and extract (DBI in MTP mode)**
-  - ⇧ sends a game (only the files that are not installed) or a single file to `SD Card install`, and DBI installs it.
+  - ⇧ sends a game (only the files that are not installed) or a single file to `SD Card install`, and DBI installs it. It shows as installed as soon as the copy ends.
   - ⇩ copies an installed game (base, update and DLC) from the console to your start folder, and adds it to the list.
   - Progress bar with the game name, type and percentage, and a cancel button.
 - **Batch Tools** (`☰` → `Batch Tools`)
@@ -177,7 +177,7 @@ If DBI Loader Omarchy is useful to you, you can support it on [PayPal](https://p
 
 **Una app de escritorio para Omarchy que envía juegos desde tu PC a un Nintendo Switch con DBI por USB y muestra lo que ya está instalado en la consola.**
 
-Última versión: `1.2.1`.
+Última versión: `1.2.2`.
 
 <div align="center">
   <img width="520" alt="Ventana principal con los juegos agrupados por título, marcas de instalación y la tarjeta de conexión del Switch" src="docs/images/main-window-es.png" />
@@ -198,11 +198,11 @@ If DBI Loader Omarchy is useful to you, you can support it on [PayPal](https://p
 - **Lo que hay en la consola**
   - Con DBI en modo MTP, la app lee `Installed games` y guarda la lista, así que las marcas se siguen viendo en modo DBIbackend.
   - Dos pestañas en la barra de título: **Mi PC** (tus archivos) y **Switch** (todo lo instalado en la consola, con `💾 también en PC` cuando tienes los archivos).
-  - Filtros de Mi PC: `Todos`, `Faltan`, `Updates`, `En línea`. Filtros de Switch: `Todos`, `Solo en Switch`, `También en PC`, `En línea`, más ⟳ para volver a leer la consola y la carpeta de inicio. Búsqueda en las dos.
+  - Filtros de Mi PC: `Todos`, `No instalados`, `Updates`, `En línea`. Filtros de Switch: `Todos`, `Solo en Switch`, `También en PC`, `En línea`, más ⟳ para volver a leer la consola y la carpeta de inicio. Búsqueda en las dos.
   - Marcas por juego: ✓ al día, ↑ update más nuevo o DLC que falta, ○ no instalado. La columna de estado muestra la versión arriba y el estado abajo.
   - Quitar un juego de la lista pide confirmación; nunca se borran archivos.
 - **Enviar y extraer (DBI en modo MTP)**
-  - ⇧ envía un juego (solo los archivos que no están instalados) o un archivo suelto a `SD Card install`, y DBI lo instala.
+  - ⇧ envía un juego (solo los archivos que no están instalados) o un archivo suelto a `SD Card install`, y DBI lo instala. Sale como instalado en cuanto termina la copia.
   - ⇩ copia un juego instalado (base, update y DLC) de la consola a tu carpeta de inicio y lo agrega a la lista.
   - Barra de progreso con el nombre del juego, el tipo y el porcentaje, y botón para cancelar.
 - **Batch Tools** (`☰` → `Batch Tools`)
